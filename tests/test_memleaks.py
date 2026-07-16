@@ -8,7 +8,6 @@
 extension. Requires https://github.com/giampaolo/psleak.
 """
 
-import functools
 import os
 
 from psleak import MemoryLeakTestCase
@@ -112,12 +111,6 @@ class TestProcessObjectLeaks(MemoryLeakTestCase):
         else:
             self.execute(lambda: self.proc.ionice(psutil.IOPRIO_CLASS_NONE))
 
-    @pytest.mark.skipif(not HAS_PROC_IONICE, reason="not supported")
-    @pytest.mark.skipif(WINDOWS, reason="not on WINDOWS")
-    def test_ionice_set_badarg(self):
-        fun = functools.partial(cext.proc_ioprio_set, os.getpid(), -1, 0)
-        self.execute_w_exc(OSError, fun, retries=20)
-
     @pytest.mark.skipif(not HAS_PROC_IO_COUNTERS, reason="not supported")
     def test_io_counters(self):
         self.execute(self.proc.io_counters)
@@ -188,12 +181,6 @@ class TestProcessObjectLeaks(MemoryLeakTestCase):
         affinity = thisproc.cpu_affinity()
         self.execute(lambda: self.proc.cpu_affinity(affinity))
 
-    @pytest.mark.skipif(not HAS_PROC_CPU_AFFINITY, reason="not supported")
-    def test_cpu_affinity_set_badarg(self):
-        self.execute_w_exc(
-            ValueError, lambda: self.proc.cpu_affinity([-1]), retries=20
-        )
-
     def test_open_files(self):
         kw = {"times": 10, "retries": 30} if WINDOWS else {}
         with open(get_testfn(), 'w'):
@@ -217,13 +204,6 @@ class TestProcessObjectLeaks(MemoryLeakTestCase):
     def test_rlimit_set(self):
         limit = thisproc.rlimit(psutil.RLIMIT_NOFILE)
         self.execute(lambda: self.proc.rlimit(psutil.RLIMIT_NOFILE, limit))
-
-    @pytest.mark.skipif(not LINUX, reason="LINUX only")
-    @pytest.mark.skipif(not HAS_PROC_RLIMIT, reason="not supported")
-    def test_rlimit_set_badarg(self):
-        self.execute_w_exc(
-            (OSError, ValueError), lambda: self.proc.rlimit(-1), retries=20
-        )
 
     # Windows implementation is based on a single system-wide
     # function (tested later).
@@ -271,9 +251,6 @@ class TestTerminatedProcessLeaks(TestProcessObjectLeaks):
             fun()
         except psutil.NoSuchProcess:
             pass
-
-    def test_cpu_affinity_set_badarg(self):
-        return pytest.skip("skip")
 
     if WINDOWS:
 
@@ -481,3 +458,80 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
         def test_win_service_get_description(self):
             name = next(psutil.win_service_iter()).name()
             self.execute(lambda: cext.winservice_query_descr(name))
+
+
+# ===================================================================
+# bad arguments
+# ===================================================================
+
+
+class TestBadargsMemleaks(MemoryLeakTestCase):
+    """Pass a bad argument to every public API that accepts one, and
+    make sure the resulting error path doesn't leak memory (a C
+    function may allocate its return object before failing, see
+    https://github.com/giampaolo/psutil/pull/2855,
+    https://github.com/giampaolo/psutil/pull/2857).
+    """
+
+    proc = thisproc
+
+    # --- Process methods ---
+
+    def test_proc_nice(self):
+        self.execute_w_exc(
+            TypeError, lambda: self.proc.nice("badarg"), retries=20
+        )
+
+    @pytest.mark.skipif(not HAS_PROC_CPU_AFFINITY, reason="not supported")
+    def test_proc_cpu_affinity(self):
+        self.execute_w_exc(
+            ValueError, lambda: self.proc.cpu_affinity([-1]), retries=20
+        )
+
+    @pytest.mark.skipif(not HAS_PROC_IONICE, reason="not supported")
+    @pytest.mark.skipif(WINDOWS, reason="not on WINDOWS")
+    def test_proc_ionice(self):
+        self.execute_w_exc(OSError, lambda: self.proc.ionice(-1), retries=20)
+
+    @pytest.mark.skipif(not HAS_PROC_RLIMIT, reason="not supported")
+    def test_proc_rlimit(self):
+        self.execute_w_exc(
+            (OSError, ValueError), lambda: self.proc.rlimit(-1), retries=20
+        )
+
+    @pytest.mark.skipif(not POSIX, reason="POSIX only")
+    def test_proc_send_signal(self):
+        self.execute_w_exc(
+            TypeError, lambda: self.proc.send_signal("badarg"), retries=20
+        )
+
+    def test_proc_net_connections(self):
+        self.execute_w_exc(
+            ValueError,
+            lambda: self.proc.net_connections(kind="badarg"),
+            retries=20,
+        )
+
+    # --- module functions ---
+
+    def test_pid_exists(self):
+        self.execute_w_exc(
+            TypeError, lambda: psutil.pid_exists("badarg"), retries=20
+        )
+
+    def test_disk_usage(self):
+        self.execute_w_exc(
+            (TypeError, OSError), lambda: psutil.disk_usage(123), retries=20
+        )
+
+    def test_cpu_percent(self):
+        self.execute_w_exc(
+            ValueError, lambda: psutil.cpu_percent(interval=-1), retries=20
+        )
+
+    def test_net_connections(self):
+        self.execute_w_exc(
+            ValueError,
+            lambda: psutil.net_connections(kind="badarg"),
+            retries=20,
+        )
