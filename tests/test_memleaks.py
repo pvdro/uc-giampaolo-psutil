@@ -11,6 +11,7 @@ extension. Requires https://github.com/giampaolo/psleak.
 import inspect
 import os
 
+from psleak import LeakTest
 from psleak import MemoryLeakTestCase
 
 import psutil
@@ -467,38 +468,55 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
 
 
 class TestBadargsMemleaks(MemoryLeakTestCase):
-    """Pass a bad (wrong-type) argument to each C function that accepts
-    one and make sure the resulting ``PyArg_ParseTuple`` failure path
-    doesn't leak memory: a C function may allocate its return object
-    before parsing its arguments, see:
+    """Pass a bad argument to each C function that accepts one and make
+    sure the resulting ``PyArg_ParseTuple`` failure path doesn't leak
+    memory: a C function may allocate its return object before parsing
+    its arguments, see:
     https://github.com/giampaolo/psutil/pull/2857/changes.
     """
 
     retries = 20
 
-    @staticmethod
-    def cext_arg_funcs():
+    def execute(self, fun, *args, **kwargs):
+        # Every function here is called with a bad arg and must raise
+        # TypeError (the parse-failure path we check for leaks).
+        def call():
+            try:
+                fun(*args)
+            except TypeError:
+                pass
+            else:
+                pytest.fail(f"{fun} did not raise TypeError")
+
+        super().execute(call, **kwargs)
+
+    # More args than any real function takes, so PyArg_ParseTuple
+    # always fails on the arg count -- even a function that would accept
+    # a single object() is tripped.
+    badargs = (object(),) * 20
+
+    @classmethod
+    def cext_arg_funcs(cls):
         # Names of the C functions that actually parse at least one
         # argument.
         names = []
-        ignored = {"set_debug"}
-
         for name in dir(cext):
-            if name.startswith("_") or name in ignored:
+            if name.startswith("_"):
                 continue
             func = getattr(cext, name)
             if not inspect.isbuiltin(func):  # skip exception classes
                 continue
             try:
-                func(*(object(),) * 20)
+                func(*cls.badargs)
             except TypeError as err:
-                # A real function has < 20 params, so this always fails on
-                # the arg count. "takes no arguments" => METH_NOARGS.
+                # "takes no arguments" => METH_NOARGS (no arg to test).
                 if "takes no arguments" not in str(err):
                     names.append(name)
         return names
 
-    def test_badargs(self):
-        for name in self.cext_arg_funcs():
-            with self.subTest(name=name):
-                self.execute_w_exc(TypeError, getattr(cext, name), object())
+    @classmethod
+    def auto_generate(cls):
+        return {
+            name: LeakTest(getattr(cext, name), *cls.badargs)
+            for name in cls.cext_arg_funcs()
+        }
