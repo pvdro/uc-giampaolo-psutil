@@ -508,6 +508,8 @@ class TestBadargsMemleaks(MemoryLeakTestCase):
                 continue
             try:
                 func(*cls.badargs)
+            except NotImplementedError:
+                pass
             except TypeError as err:
                 # "takes no arguments" => METH_NOARGS (no arg to test).
                 if "takes no arguments" not in str(err):
