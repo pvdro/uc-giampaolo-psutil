@@ -504,6 +504,8 @@ class TestBadargsMemleaks(MemoryLeakTestCase):
             meth = "test_" + name
             assert hasattr(self, meth), f"{meth}() missing for cext.{name}()"
 
+    # --- system
+
     @pytest.mark.skipif(not hasattr(cext, "disk_partitions"), reason="N/A")
     def test_disk_partitions(self):
         # NOTE: leaks until :gh:`2857` frees py_retlist on parse failure.
@@ -528,6 +530,8 @@ class TestBadargsMemleaks(MemoryLeakTestCase):
     @pytest.mark.skipif(not hasattr(cext, "check_pid_range"), reason="N/A")
     def test_check_pid_range(self):
         self.execute_w_exc(TypeError, cext.check_pid_range, "badarg")
+
+    # --- process
 
     @pytest.mark.skipif(not hasattr(cext, "proc_ioprio_get"), reason="N/A")
     def test_proc_ioprio_get(self):
