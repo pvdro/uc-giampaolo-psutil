@@ -466,72 +466,59 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
 
 
 class TestBadargsMemleaks(MemoryLeakTestCase):
-    """Pass a bad argument to every public API that accepts one, and
-    make sure the resulting error path doesn't leak memory (a C
-    function may allocate its return object before failing, see
-    https://github.com/giampaolo/psutil/pull/2855,
+    """Pass a bad (wrong-type) argument to each C function that accepts
+    one and make sure the resulting PyArg_ParseTuple failure path
+    doesn't leak memory (a C function may allocate its return object
+    before parsing its arguments, see
     https://github.com/giampaolo/psutil/pull/2857).
     """
 
-    proc = thisproc
-
-    # --- Process methods ---
-
-    def test_proc_nice(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_disk_partitions(self):
+        # NOTE: leaks until :gh:`2857` frees py_retlist on parse failure.
         self.execute_w_exc(
-            TypeError, lambda: self.proc.nice("badarg"), retries=20
+            TypeError, lambda: cext.disk_partitions(123), retries=20
         )
 
-    @pytest.mark.skipif(not HAS_PROC_CPU_AFFINITY, reason="not supported")
-    def test_proc_cpu_affinity(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_net_if_duplex_speed(self):
         self.execute_w_exc(
-            ValueError, lambda: self.proc.cpu_affinity([-1]), retries=20
+            TypeError, lambda: cext.net_if_duplex_speed(123), retries=20
         )
 
-    @pytest.mark.skipif(not HAS_PROC_IONICE, reason="not supported")
-    @pytest.mark.skipif(WINDOWS, reason="not on WINDOWS")
-    def test_proc_ionice(self):
-        self.execute_w_exc(OSError, lambda: self.proc.ionice(-1), retries=20)
-
-    @pytest.mark.skipif(not HAS_PROC_RLIMIT, reason="not supported")
-    def test_proc_rlimit(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_check_pid_range(self):
         self.execute_w_exc(
-            (OSError, ValueError), lambda: self.proc.rlimit(-1), retries=20
+            TypeError, lambda: cext.check_pid_range("badarg"), retries=20
         )
 
-    @pytest.mark.skipif(not POSIX, reason="POSIX only")
-    def test_proc_send_signal(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_proc_ioprio_get(self):
         self.execute_w_exc(
-            TypeError, lambda: self.proc.send_signal("badarg"), retries=20
+            TypeError, lambda: cext.proc_ioprio_get("badarg"), retries=20
         )
 
-    def test_proc_net_connections(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_proc_ioprio_set(self):
         self.execute_w_exc(
-            ValueError,
-            lambda: self.proc.net_connections(kind="badarg"),
-            retries=20,
+            TypeError, lambda: cext.proc_ioprio_set("badarg"), retries=20
         )
 
-    # --- module functions ---
-
-    def test_pid_exists(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_proc_cpu_affinity_get(self):
         self.execute_w_exc(
-            TypeError, lambda: psutil.pid_exists("badarg"), retries=20
+            TypeError, lambda: cext.proc_cpu_affinity_get("badarg"), retries=20
         )
 
-    def test_disk_usage(self):
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_proc_cpu_affinity_set(self):
         self.execute_w_exc(
-            (TypeError, OSError), lambda: psutil.disk_usage(123), retries=20
+            TypeError, lambda: cext.proc_cpu_affinity_set("badarg"), retries=20
         )
 
-    def test_cpu_percent(self):
+    @pytest.mark.skipif(not SUNOS, reason="SUNOS only")
+    def test_proc_environ(self):
+        # NOTE: leaks until :gh:`2857` frees py_retdict on parse failure.
         self.execute_w_exc(
-            ValueError, lambda: psutil.cpu_percent(interval=-1), retries=20
-        )
-
-    def test_net_connections(self):
-        self.execute_w_exc(
-            ValueError,
-            lambda: psutil.net_connections(kind="badarg"),
-            retries=20,
+            TypeError, lambda: cext.proc_environ("badarg"), retries=20
         )
