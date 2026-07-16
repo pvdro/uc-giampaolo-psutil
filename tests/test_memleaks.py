@@ -466,102 +466,39 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
 # ===================================================================
 
 
-def cext_arg_funcs():
-    """Names of C functions that parse at least one argument (so they
-    can be probed with a bad one).
-    """
-    names = []
-    for name in dir(cext):
-        if name.startswith("_"):
-            continue
-        func = getattr(cext, name)
-        if not inspect.isbuiltin(func):  # skip exception classes
-            continue
-        try:
-            func(*(object(),) * 20)
-        except TypeError as err:
-            # A real function has < 20 params, so this always fails on
-            # the arg count. "takes no arguments" => METH_NOARGS.
-            if "takes no arguments" not in str(err):
-                names.append(name)
-    return names
-
-
 class TestBadargsMemleaks(MemoryLeakTestCase):
     """Pass a bad (wrong-type) argument to each C function that accepts
     one and make sure the resulting ``PyArg_ParseTuple`` failure path
     doesn't leak memory: a C function may allocate its return object
-    before parsing its arguments (see :gh:`2856` / :gh:`2857`).
+    before parsing its arguments, see:
+    https://github.com/giampaolo/psutil/pull/2857/changes.
     """
 
     retries = 20
-    ignored = {"set_debug"}
 
-    def test_coverage(self):
-        for name in cext_arg_funcs():
-            if name in self.ignored:
+    @staticmethod
+    def cext_arg_funcs():
+        # Names of the C functions that actually parse at least one
+        # argument.
+        names = []
+        ignored = {"set_debug"}
+
+        for name in dir(cext):
+            if name.startswith("_") or name in ignored:
                 continue
-            meth = "test_" + name
-            assert hasattr(self, meth), f"{meth}() missing for cext.{name}()"
+            func = getattr(cext, name)
+            if not inspect.isbuiltin(func):  # skip exception classes
+                continue
+            try:
+                func(*(object(),) * 20)
+            except TypeError as err:
+                # A real function has < 20 params, so this always fails on
+                # the arg count. "takes no arguments" => METH_NOARGS.
+                if "takes no arguments" not in str(err):
+                    names.append(name)
+        return names
 
-    # --- system
-
-    @pytest.mark.skipif(not hasattr(cext, "disk_partitions"), reason="N/A")
-    def test_disk_partitions(self):
-        # NOTE: leaks until :gh:`2857` frees py_retlist on parse failure.
-        self.execute_w_exc(TypeError, cext.disk_partitions, 123)
-
-    @pytest.mark.skipif(not hasattr(cext, "net_if_duplex_speed"), reason="N/A")
-    def test_net_if_duplex_speed(self):
-        self.execute_w_exc(TypeError, cext.net_if_duplex_speed, 123)
-
-    @pytest.mark.skipif(not hasattr(cext, "net_if_flags"), reason="N/A")
-    def test_net_if_flags(self):
-        self.execute_w_exc(TypeError, cext.net_if_flags, 123)
-
-    @pytest.mark.skipif(not hasattr(cext, "net_if_is_running"), reason="N/A")
-    def test_net_if_is_running(self):
-        self.execute_w_exc(TypeError, cext.net_if_is_running, 123)
-
-    @pytest.mark.skipif(not hasattr(cext, "net_if_mtu"), reason="N/A")
-    def test_net_if_mtu(self):
-        self.execute_w_exc(TypeError, cext.net_if_mtu, 123)
-
-    @pytest.mark.skipif(not hasattr(cext, "check_pid_range"), reason="N/A")
-    def test_check_pid_range(self):
-        self.execute_w_exc(TypeError, cext.check_pid_range, "badarg")
-
-    # --- process
-
-    @pytest.mark.skipif(not hasattr(cext, "proc_ioprio_get"), reason="N/A")
-    def test_proc_ioprio_get(self):
-        self.execute_w_exc(TypeError, cext.proc_ioprio_get, "badarg")
-
-    @pytest.mark.skipif(not hasattr(cext, "proc_ioprio_set"), reason="N/A")
-    def test_proc_ioprio_set(self):
-        self.execute_w_exc(TypeError, cext.proc_ioprio_set, "badarg")
-
-    @pytest.mark.skipif(
-        not hasattr(cext, "proc_cpu_affinity_get"), reason="N/A"
-    )
-    def test_proc_cpu_affinity_get(self):
-        self.execute_w_exc(TypeError, cext.proc_cpu_affinity_get, "badarg")
-
-    @pytest.mark.skipif(
-        not hasattr(cext, "proc_cpu_affinity_set"), reason="N/A"
-    )
-    def test_proc_cpu_affinity_set(self):
-        self.execute_w_exc(TypeError, cext.proc_cpu_affinity_set, "badarg")
-
-    @pytest.mark.skipif(not hasattr(cext, "proc_priority_get"), reason="N/A")
-    def test_proc_priority_get(self):
-        self.execute_w_exc(TypeError, cext.proc_priority_get, "badarg")
-
-    @pytest.mark.skipif(not hasattr(cext, "proc_priority_set"), reason="N/A")
-    def test_proc_priority_set(self):
-        self.execute_w_exc(TypeError, cext.proc_priority_set, "badarg")
-
-    @pytest.mark.skipif(not hasattr(cext, "proc_environ"), reason="N/A")
-    def test_proc_environ(self):
-        # NOTE: leaks until :gh:`2857` frees py_retdict on parse failure.
-        self.execute_w_exc(TypeError, cext.proc_environ, "badarg")
+    def test_badargs(self):
+        for name in self.cext_arg_funcs():
+            with self.subTest(name=name):
+                self.execute_w_exc(TypeError, getattr(cext, name), object())
