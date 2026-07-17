@@ -173,6 +173,7 @@ New APIs:
 
 Others:
 
+- :gh:`2687`, [SunOS]: :func:`users` fails with ``ValueError``.
 - :gh:`2747`: the field order of the named tuple returned by :func:`cpu_times`
   has been normalized on all platforms, and the first 3 fields are now always
   :field:`user`, :field:`system`, :field:`idle`. See compatibility notes below.
@@ -224,6 +225,17 @@ Others:
 - :gh:`2411` [macOS]: :meth:`Process.cpu_times` and :meth:`Process.cpu_percent`
   calculation on macOS x86_64 (arm64 is fine) was highly inaccurate (41.67x
   lower).
+- :gh:`2642`, [macOS]: fix :func:`cpu_freq` on Apple Silicon. On M4+ it
+  returned values ~1000x too small because the ``voltage-statesN-sram``
+  IORegistry tables switched from Hz to kHz; on M5-family chips it failed
+  because the hardcoded table indexes were renumbered. The implementation now
+  enumerates CPU ``voltage-states*-sram`` tables dynamically, detects the unit
+  per-value by magnitude, and filters CPU clusters from GPU/NPU tables via a
+  per-table fmax threshold. Works uniformly from M1 through M5 Max. (patch by
+  Bert Pluymers)
+- :gh:`2628`, [Linux]: :func:`cpu_freq` no longer takes offline CPU cores into
+  account. They were reported with all-zero frequencies, which dragged down the
+  average ``current``, ``min`` and ``max`` values.
 - :gh:`2711`, [Windows]: :func:`net_if_addrs` was returning ``None`` for the
   ``broadcast`` field of network interfaces instead of the correct broadcast
   address.
@@ -248,16 +260,22 @@ Others:
   :func:`net_if_stats` which do return these interface names.
 - :gh:`2782`, [FreeBSD]: :func:`cpu_count` ``logical=False`` return None on
   systems without hyper threading.
+- :gh:`2789`, [AIX]: fix compilation error caused by a typo (accidental space)
+  in ``psutil_net_io_counters()``, introduced during a previous code
+  reformatting.
 - :gh:`2791`, [FreeBSD]: relax ``psutil_sysctl()`` / ``psutil_sysctlbyname()``
   to allow the kernel to return fewer bytes than the buffer (normal for
   variable-length ``sysctl`` data).
+- :gh:`2793`: :func:`process_iter` was silently dropping zombie processes
+  because :exc:`ZombieProcess` (a subclass of :exc:`NoSuchProcess`) was caught
+  by the wrong ``except`` clause. Zombie processes are now yielded correctly.
 - :gh:`2795`, [FreeBSD]: fix :func:`cpu_freq` failing with
   ``RuntimeError: sysctlbyname('dev.cpu.0.freq_levels') size mismatch`` on some
   systems.
-- :gh:`2809`, [Linux]: :func:`swap_memory` raises ``ValueError`` if
-  :proc:`/proc/meminfo` contains a field with no space after the colon, e.g.
-  ``ShadowCallStack:10373888 kB``, which occurs on arm64 when shadow call
-  stacks exceed 10 GB.
+- :gh:`2809`, [Linux]: :func:`swap_memory` and :func:`virtual_memory` raise
+  ``ValueError`` if :proc:`/proc/meminfo` contains a field with no space after
+  the colon, e.g. ``ShadowCallStack:10373888 kB``, which occurs on arm64 when
+  shadow call stacks exceed 10 GB.
 - :gh:`2811`, [OpenBSD]: :func:`virtual_memory` :field:`shared` field returned
   pages instead of bytes, plus it was overvalued (summed shared ``virtual`` +
   ``real``, now we only return ``real``).
@@ -289,6 +307,15 @@ Others:
   ``Py_DECREF(NULL)`` when argument parsing failed before the result list was
   allocated. The error path now uses ``Py_XDECREF`` (including the temporary
   address-family / socket-type objects).
+- :gh:`2860`, [Linux]: :meth:`Process.cpu_affinity` could crash the interpreter
+  with a segfault when ``PyLong_FromLong()`` returned NULL under memory
+  pressure; the NULL is now checked and a proper :exc:`MemoryError` is raised
+  instead.
+- :gh:`2871`, [Linux]: :meth:`Process.rlimit` returned ``RLIM_INFINITY`` as the
+  unsigned ``2**64-1`` instead of ``-1`` on Python 3.15+, which changed
+  ``resource.prlimit()`` accordingly. psutil now maps it back to
+  :data:`psutil.RLIM_INFINITY` so the value stays consistent across Python
+  versions.
 
 7.2.2 — 2026-01-28
 ^^^^^^^^^^^^^^^^^^
