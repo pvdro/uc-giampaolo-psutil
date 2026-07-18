@@ -469,13 +469,13 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
 
 class TestBadargsMemleaks(MemoryLeakTestCase):
     """Pass a bad argument to each C function that accepts one and make
-    sure the resulting ``PyArg_ParseTuple`` failure path doesn't leak
+    sure the resulting `PyArg_ParseTuple` failure path doesn't leak
     memory: a C function may allocate its return object before parsing
-    its arguments, see:
-    https://github.com/giampaolo/psutil/pull/2857/changes.
+    its arguments, see: https://github.com/giampaolo/psutil/pull/2857/.
     """
 
     retries = 20
+    badargs = (object(),) * 20
 
     def execute(self, fun, *args, **kwargs):
         # Every function here is called with a bad arg and must raise
@@ -489,11 +489,6 @@ class TestBadargsMemleaks(MemoryLeakTestCase):
                 pytest.fail(f"{fun} did not raise TypeError")
 
         super().execute(call, **kwargs)
-
-    # More args than any real function takes, so PyArg_ParseTuple
-    # always fails on the arg count -- even a function that would accept
-    # a single object() is tripped.
-    badargs = (object(),) * 20
 
     @classmethod
     def cext_arg_funcs(cls):
