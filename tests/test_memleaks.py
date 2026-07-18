@@ -60,7 +60,7 @@ FEW_TIMES = int(TIMES / 10)
 # ===================================================================
 
 
-class TestProcessObjectLeaks(MemoryLeakTestCase):
+class TestProcess(MemoryLeakTestCase):
     """Test leaks of Process class methods."""
 
     proc = thisproc
@@ -228,7 +228,7 @@ class TestProcessObjectLeaks(MemoryLeakTestCase):
         self.execute(lambda: cext.proc_oneshot(os.getpid()))
 
 
-class TestTerminatedProcessLeaks(TestProcessObjectLeaks):
+class TestTerminatedProcess(TestProcess):
     """Repeat the tests above looking for leaks occurring when dealing
     with terminated processes raising NoSuchProcess exception.
     The C functions are still invoked but will follow different code
@@ -296,7 +296,7 @@ class TestProcessDualImplementation(MemoryLeakTestCase):
 # ===================================================================
 
 
-class TestModuleFunctionsLeaks(MemoryLeakTestCase):
+class TestModuleFunctions(MemoryLeakTestCase):
     """Test leaks of psutil module functions."""
 
     def test_coverage(self):
@@ -467,7 +467,7 @@ class TestModuleFunctionsLeaks(MemoryLeakTestCase):
 # ===================================================================
 
 
-class TestBadargsMemleaks(MemoryLeakTestCase):
+class TestBadargs(MemoryLeakTestCase):
     """Pass a bad argument to each C function that accepts one and make
     sure the resulting `PyArg_ParseTuple` failure path doesn't leak
     memory: a C function may allocate its return object before parsing
@@ -525,7 +525,7 @@ def cext_has(name):
     )
 
 
-class TestBadargs2Memleaks(MemoryLeakTestCase):
+class TestBadargs2(MemoryLeakTestCase):
     """Like TestBadargsMemleaks, but for the error paths reached
     *after* `PyArg_ParseTuple` succeeds, by passing an invalid arg like
     a negative PID, a bogus NIC name etc., making the C function fail
