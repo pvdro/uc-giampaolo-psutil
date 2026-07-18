@@ -517,3 +517,76 @@ class TestBadargsMemleaks(MemoryLeakTestCase):
             name: LeakTest(getattr(cext, name), *cls.badargs)
             for name in cls.cext_arg_funcs()
         }
+
+
+def cext_has(name):
+    return pytest.mark.skipif(
+        not hasattr(cext, name), reason=f"no cext.{name}()"
+    )
+
+
+class TestBadargs2Memleaks(MemoryLeakTestCase):
+    """Like TestBadargsMemleaks, but for the error paths reached
+    *after* `PyArg_ParseTuple` succeeds, by passing an invalid arg like
+    a negative PID, a bogus NIC name etc., making the C function fail
+    deeper.
+    """
+
+    retries = 20
+    pid = os.getpid()
+
+    # --- portable: same signature and error everywhere they exist
+
+    @cext_has("proc_priority_get")
+    def test_proc_priority_get(self):
+        self.execute_w_exc(OSError, cext.proc_priority_get, -1)
+
+    @cext_has("proc_priority_set")
+    def test_proc_priority_set(self):
+        self.execute_w_exc(OSError, cext.proc_priority_set, -1, 0)
+
+    @cext_has("proc_cpu_affinity_get")
+    def test_proc_cpu_affinity_get(self):
+        self.execute_w_exc(OSError, cext.proc_cpu_affinity_get, -1)
+
+    @cext_has("net_if_flags")
+    def test_net_if_flags(self):
+        self.execute_w_exc(OSError, cext.net_if_flags, "nonexistent0")
+
+    @cext_has("net_if_mtu")
+    def test_net_if_mtu(self):
+        self.execute_w_exc(OSError, cext.net_if_mtu, "nonexistent0")
+
+    @cext_has("net_if_is_running")
+    def test_net_if_is_running(self):
+        self.execute_w_exc(OSError, cext.net_if_is_running, "nonexistent0")
+
+    # --- Linux only
+
+    @cext_has("proc_ioprio_set")
+    def test_proc_ioprio_set(self):
+        self.execute_w_exc(OSError, cext.proc_ioprio_set, self.pid, -1, 0)
+
+    @cext_has("proc_ioprio_get")
+    def test_proc_ioprio_get(self):
+        self.execute_w_exc(OSError, cext.proc_ioprio_get, -1)
+
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_disk_partitions(self):
+        self.execute_w_exc(OSError, cext.disk_partitions, "/does/not/exist")
+
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_net_if_duplex_speed(self):
+        self.execute_w_exc(OSError, cext.net_if_duplex_speed, "nonexistent0")
+
+    # --- other platform-specific behavior
+
+    @pytest.mark.skipif(not LINUX, reason="LINUX only")
+    def test_proc_cpu_affinity_set(self):
+        self.execute_w_exc(
+            ValueError, cext.proc_cpu_affinity_set, self.pid, [-1]
+        )
+
+    @pytest.mark.skipif(not POSIX, reason="POSIX only")
+    def test_check_pid_range(self):
+        self.execute_w_exc(ValueError, cext.check_pid_range, -1)
