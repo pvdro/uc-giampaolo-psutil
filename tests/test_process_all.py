@@ -137,6 +137,7 @@ class TestFetchAllProcesses(PsutilTestCase):
             ls = [proc_info(pid) for pid in psutil.pids()]
             return ls
 
+    @pytest.mark.timeout(60)
     def test_all(self):
         failures = []
         for info in self.iter_proc_info():
