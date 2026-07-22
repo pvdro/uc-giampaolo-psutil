@@ -63,7 +63,6 @@ TEST_DEPS = [
     "psleak",
     "pytest",
     "pytest-instafail",
-    "pytest-timeout",
     "pytest-xdist",
     "setuptools",
     'pywin32 ; os_name == "nt" and implementation_name != "pypy"',
