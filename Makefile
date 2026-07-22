@@ -263,7 +263,7 @@ ci-test:  ## Run tests on GitHub CI. Used by BSD runners.
 
 ci-test-cibuildwheel:  ## Run CI tests for the built wheels.
 	$(MAKE) install-sysdeps
-	$(MAKE) install-pydeps-test
+	# $(MAKE) install-pydeps-test  # cibuildwheel already installed the wheel + [test] extra
 	$(MAKE) print-sysinfo
 	# Tests must be run from a separate directory so pytest does not import
 	# from the source tree and instead exercises only the installed wheel.
