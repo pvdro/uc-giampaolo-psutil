@@ -251,11 +251,13 @@ addopts = [
     "-p no:junitxml",
     "-p no:nose",
     "-p no:pastebin",
+    "-p timeout",
     "-p xdist",
 ]
 verbosity_subtests = "0"
 testpaths = ["tests/"]
 python_files = ["test_*.py"]
+timeout = "10"  # per-test
 
 [tool.rstwrap]
 width = 79
